@@ -1,0 +1,50 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Configure
+        run: cmake -S . -B build -A x64
+      - name: Build
+        run: cmake --build build --config Release
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure
+      - name: Collect the release files
+        run: |
+          New-Item -ItemType Directory Lilt | Out-Null
+          Copy-Item build/Release/Lilt.dll, README.md, Lilt.png, UNLICENSE Lilt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Lilt-x64
+          path: Lilt
+
+  publish:
+    if: github.event_name == 'release'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: Lilt-x64
+          path: Lilt
+      - name: Attach the zip to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          zip -r "Lilt-$TAG-x64.zip" Lilt
+          gh release upload "$TAG" "Lilt-$TAG-x64.zip" --repo "$GITHUB_REPOSITORY" --clobber
