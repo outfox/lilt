@@ -10,12 +10,46 @@ using namespace Gdiplus;
 namespace {
 constexpr int width = 800, height = 470;
 constexpr float mid = 250, unit = 9, spacing = 87;
-constexpr ARGB ink = 0xffeff5f5, muted = 0xffa4b0ba, mint = 0xff6ce4c5, gold = 0xffffc680;
-constexpr ARGB background = 0xff171c22, border = 0xff303840;
+
+struct Theme {
+    ARGB background, inset, border, divider, zero, minor, groove, mark, shadow;
+    ARGB ink, muted, accent, preampAccent, selected, knob, preampKnob, alert;
+    bool operator==(const Theme&) const = default;
+};
+constexpr Theme dark{
+    .background = 0xff1e1e1e, .inset = 0xff0e1217, .border = 0xff303840, .divider = 0xff46515a,
+    .zero = 0xff596571, .minor = 0xff232a31, .groove = 0xff424e57, .mark = 0xff38434b, .shadow = 0x66000000,
+    .ink = 0xffeff5f5, .muted = 0xffa4b0ba, .accent = 0xff6ce4c5, .preampAccent = 0xffffc680, .selected = 0xff24453f,
+    .knob = 0xffeff5f5, .preampKnob = 0xffffc680, .alert = 0xffff967e};
+constexpr Theme light{
+    .background = 0xfff0f0f0, .inset = 0xffdcdfe2, .border = 0xffc8cdd2, .divider = 0xffb4bbc1,
+    .zero = 0xff8b959d, .minor = 0xffe0e3e6, .groove = 0xffaeb6bd, .mark = 0xff5f6a73, .shadow = 0x44000000,
+    .ink = 0xff1b2228, .muted = 0xff5a656e, .accent = 0xff07775c, .preampAccent = 0xffb4690e, .selected = 0xffc5ece0,
+    .knob = 0xffffffff, .preampKnob = 0xffffc680, .alert = 0xffc4391c};
+
+constexpr ARGB opaque(COLORREF c) { return 0xff000000 | (c & 0xff) << 16 | (c & 0xff00) | (c >> 16 & 0xff); }
+
+// Follows the Windows app theme as Qt hosts such as Equalizer APO's editor do. Windows reports the dark
+// background as black, which those hosts show as 0x1e1e1e. Light and high-contrast themes use system colors.
+Theme systemTheme() {
+    DWORD lightApps = 1, size = sizeof(lightApps);
+    RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+                 L"AppsUseLightTheme", RRF_RT_REG_DWORD, nullptr, &lightApps, &size);
+    HIGHCONTRASTW contrast{sizeof(contrast)};
+    SystemParametersInfoW(SPI_GETHIGHCONTRAST, sizeof(contrast), &contrast, 0);
+    if (!lightApps && !(contrast.dwFlags & HCF_HIGHCONTRASTON)) return dark;
+    const COLORREF face = GetSysColor(COLOR_BTNFACE);
+    const int luma = 2 * GetRValue(face) + 5 * GetGValue(face) + GetBValue(face);
+    Theme theme = luma < 1020 ? dark : light;
+    theme.background = opaque(face);
+    theme.ink = opaque(GetSysColor(COLOR_BTNTEXT));
+    return theme;
+}
+
 constexpr float center(int i) { return i == preamp ? 737.f : 98 + spacing * i; }
 float position(double db) { return mid - unit * static_cast<float>(db); }
-constexpr Levels presets[]{warm, original, {}};
-constexpr const wchar_t* titles[]{L"Warm", L"Original", L"Flat"};
+constexpr Levels presets[]{warm, smooth, {}};
+constexpr const wchar_t* titles[]{L"Warm", L"Smooth", L"Flat"};
 
 double response(const Curve& curve, double rate, double freq) {
     auto z = std::polar(1., -2 * std::numbers::pi * freq / rate);
@@ -28,7 +62,7 @@ double response(const Curve& curve, double rate, double freq) {
 struct Canvas {
     Graphics g;
     FontFamily regular{L"Segoe UI"}, bold{L"Segoe UI Semibold"};
-    Canvas(HDC dc, float scale) : g(dc) {
+    Canvas(HDC dc, float scale, ARGB background) : g(dc) {
         g.ScaleTransform(scale, scale);
         g.SetSmoothingMode(SmoothingModeAntiAlias);
         g.SetTextRenderingHint(TextRenderingHintClearTypeGridFit);
@@ -59,34 +93,34 @@ struct Canvas {
     }
 };
 
-void draw(Canvas& c, Levels db, double rate, int hot, int focus) {
+void draw(Canvas& c, const Theme& t, Levels db, double rate, int hot, int focus) {
     const double trim = db[preamp];
     db[preamp] = 0;
     const Curve curve(db, rate);
     constexpr float bars[]{10, 23, 34, 18, 9};
-    for (int i = 0; i < 5; ++i) c.box(27 + 7.f*i, 36 - bars[i]/2, 4, bars[i], 2, mint);
-    c.text(L"Lilt", 92, 34, 28, ink, true);
-    c.line(133, 25, 133, 47, 0xff46515a);
-    c.text(L"Graphic EQ", 198, 36, 16, muted);
-    c.box(480, 15, 296, 42, 10, 0xff0e1217);
+    for (int i = 0; i < 5; ++i) c.box(27 + 7.f*i, 36 - bars[i]/2, 4, bars[i], 2, t.accent);
+    c.text(L"Lilt", 92, 34, 28, t.ink, true);
+    c.line(133, 25, 133, 47, t.divider);
+    c.text(L"Graphic EQ", 198, 36, 16, t.muted);
+    c.box(480, 15, 296, 42, 10, t.inset);
     for (int i = 0; i < 3; ++i) {
         float x = 532 + 96.f*i;
         bool active = std::equal(db.begin(), db.begin() + preamp, presets[i].begin());
-        if (active || hot == 8+i) c.box(x-47, 19, 94, 34, 7, active ? 0xff24453f : border);
-        c.text(titles[i], x, 35, 15, active ? mint : ink, true);
-        if (focus == i+8) c.line(x-24, 50, x+24, 50, mint, 2);
+        if (active || hot == 8+i) c.box(x-47, 19, 94, 34, 7, active ? t.selected : t.border);
+        c.text(titles[i], x, 35, 15, active ? t.accent : t.ink, true);
+        if (focus == i+8) c.line(x-24, 50, x+24, 50, t.accent, 2);
     }
-    c.line(0, 72, width, 72, border);
-    c.line(675, 93, 675, 393, border);
-    c.text(L"dB", 32, 104, 13, muted, true);
+    c.line(0, 72, width, 72, t.border);
+    c.line(675, 93, 675, 393, t.border);
+    c.text(L"dB", 32, 104, 13, t.muted, true);
     for (int j = -4; j <= 4; ++j) {
         float y = position(3*j);
         if (j % 2 == 0) {
             wchar_t label[8]{};
             swprintf_s(label, j ? L"%+d" : L"%d", 3*j);
-            c.text(label, 32, y, 13, j ? muted : ink, true);
+            c.text(label, 32, y, 13, j ? t.muted : t.ink, true);
         }
-        auto color = j == 0 ? 0xff596571u : j % 2 == 0 ? border : 0xff232a31u;
+        auto color = j == 0 ? t.zero : j % 2 == 0 ? t.border : t.minor;
         c.line(57, y, 660, y, color);
         c.line(694, y, 779, y, color);
     }
@@ -104,34 +138,34 @@ void draw(Canvas& c, Levels db, double rate, int hot, int focus) {
     peak = std::max(peak, response(curve, rate, rate/2)) + trim;
     plot[202] = PointF(660, mid);
     plot[203] = PointF(57, mid);
-    SolidBrush fill(0x196ce4c5);
+    SolidBrush fill((t.accent & 0xffffff) | 0x19000000);
     c.g.FillPolygon(&fill, plot, 204);
-    Pen stroke(mint, 2);
+    Pen stroke(t.accent, 2);
     c.g.DrawLines(&stroke, plot, 202);
 
     constexpr const wchar_t* names[]{L"40 Hz", L"100 Hz", L"250 Hz", L"630 Hz", L"1.6 kHz", L"4 kHz", L"10 kHz", L"Preamp"};
     db[preamp] = trim;
     for (int i = 0; i < 8; ++i) {
         float x = center(i), y = position(db[i]);
-        ARGB accent = i == preamp ? gold : mint;
-        c.text(names[i], x, 104, 16, i == preamp ? gold : ink, true);
-        c.box(x-5, 137, 10, 226, 5, 0xff0e1216);
-        c.box(x-2, 140, 4, 220, 2, 0xff424e57);
+        ARGB accent = i == preamp ? t.preampAccent : t.accent;
+        c.text(names[i], x, 104, 16, i == preamp ? t.preampAccent : t.ink, true);
+        c.box(x-5, 137, 10, 226, 5, t.inset);
+        c.box(x-2, 140, 4, 220, 2, t.groove);
         c.box(x-2, std::min(mid,y)-2, 4, std::abs(y-mid)+4, 2, accent);
-        c.box(x-19, y-9, 38, 22, 7, 0x66000000);
+        c.box(x-19, y-9, 38, 22, 7, t.shadow);
         if (focus == i || hot == i) c.box(x-21, y-13, 42, 26, 8, accent);
-        c.box(x-18, y-10, 36, 20, 6, i == preamp ? gold : ink);
-        c.line(x-10, y, x+10, y, 0xff38434b, 2);
+        c.box(x-18, y-10, 36, 20, 6, i == preamp ? t.preampKnob : t.knob);
+        c.line(x-10, y, x+10, y, t.mark, 2);
         wchar_t value[12]{};
         swprintf_s(value, db[i] == 0 ? L"%.2f" : L"%+.2f", db[i]);
-        c.text(value, x, 389, 16, db[i] == 0 ? muted : accent, true);
+        c.text(value, x, 389, 16, db[i] == 0 ? t.muted : accent, true);
     }
-    c.line(0, 416, width, 416, border);
-    c.text(L"Scroll to adjust    /    Double-click to reset", 155, 442, 14, muted);
+    c.line(0, 416, width, 416, t.border);
+    c.text(L"Scroll to adjust    /    Double-click to reset", 155, 442, 14, t.muted);
     wchar_t status[64]{};
     if (std::abs(peak) < 0.005) peak = 0;
     swprintf_s(status, peak > 0 ? L"Clipping risk    %+.2f dB" : L"Peak gain    %+.2f dB", peak);
-    c.text(status, 691, 442, 15, peak > 0 ? 0xffff967e : mint, true);
+    c.text(status, 691, 442, 15, peak > 0 ? t.alert : t.accent, true);
 }
 } // namespace
 
@@ -141,6 +175,7 @@ struct Editor {
     ULONG_PTR token{};
     float scale{};
     Levels painted{};
+    Theme theme = dark;
     float lastRate{};
     int hot = -1, drag = -1, focus = -1;
     float offset{};
@@ -165,9 +200,10 @@ struct Editor {
         auto old = SelectObject(buffer, image);
         painted = plugin.levels();
         lastRate = plugin.rate.load();
+        theme = systemTheme();
         {
-            Canvas canvas(buffer, scale);
-            draw(canvas, painted, lastRate, drag >= 0 ? drag : hot, GetFocus() == window ? focus : -1);
+            Canvas canvas(buffer, scale, theme.background);
+            draw(canvas, theme, painted, lastRate, drag >= 0 ? drag : hot, GetFocus() == window ? focus : -1);
         }
         BitBlt(dc, 0, 0, r.right, r.bottom, buffer, 0, 0, SRCCOPY);
         SelectObject(buffer, old);
@@ -289,7 +325,8 @@ void Plugin::closeEditor() {
 }
 
 void Plugin::idle() {
-    if (editor && editor->window && (editor->painted != levels() || editor->lastRate != rate.load()))
+    if (!editor || !editor->window) return;
+    if (editor->painted != levels() || editor->lastRate != rate.load() || editor->theme != systemTheme())
         editor->refresh();
 }
 } // namespace lilt

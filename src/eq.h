@@ -8,7 +8,7 @@
 namespace lilt {
 using Levels = std::array<double, 8>;
 constexpr Levels warm{7.5, 5.75, 1, 0, -0.75, -3.5, -6.5, -8.75};
-constexpr Levels original{7.5, 5.75, 1, 0, -0.25, -1.25, -3, -8.75};
+constexpr Levels smooth{7.5, 5.75, 1, 0, -0.25, -1.25, -3, -8.75};
 constexpr std::array<double, 7> hz{40, 100, 250, 630, 1600, 4000, 10000};
 constexpr int preamp = 7;
 

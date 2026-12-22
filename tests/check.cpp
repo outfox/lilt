@@ -109,7 +109,7 @@ void testEditor(Host& h) {
         SendMessage(child, WM_LBUTTONUP, 0, point(x,y));
     };
     click(628, 36);
-    h.verify(original);
+    h.verify(smooth);
     click(724, 36);
     Levels flat{};
     flat[preamp] = warm[preamp];
@@ -169,10 +169,10 @@ void testAudio(Host& h) {
             last = gain;
         }
     }
-    auto ref = impulse(h, 48000, original);
+    auto ref = impulse(h, 48000, smooth);
     auto audio = impulse(h, 48000, warm);
     for (double f : {20, 40, 100, 250, 630, 1000, 1600, 4000, 8000, 10000, 16000, 20000})
-        std::printf("%5.0f Hz  Original %6.2f dB  Warm %6.2f dB\n", f, measured(ref,48000,f), measured(audio,48000,f));
+        std::printf("%5.0f Hz  Smooth %6.2f dB  Warm %6.2f dB\n", f, measured(ref,48000,f), measured(audio,48000,f));
 
     h.apply({});
     h.start();
