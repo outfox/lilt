@@ -1,1 +1,0 @@
-VSTPlugin: Library "C:\Tools\VSTs\Lilt EQ\VST2\x64\Lilt.dll"
