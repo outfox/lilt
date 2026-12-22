@@ -2,7 +2,7 @@
 #include <cstdint>
 #include <cstddef>
 
-// VST 2.4 binary interface for a Windows x64 effect.
+// The parts of the VST 2.4 binary interface that Lilt and its test host use on Windows x64.
 namespace vst {
 struct Effect;
 using Callback = intptr_t (*)(Effect*, int, int, intptr_t, void*, float);
@@ -16,7 +16,8 @@ struct Effect {
     void (*set)(Effect*, int, float);
     float (*get)(Effect*, int);
     int programs = 1, parameters = 8, inputs = 2, outputs = 2;
-    int flags = 1 | 16; // Editor and processReplacing, parameter-based state.
+    // 1 = has an editor, 16 = supports processReplacing. 32 is unset, so hosts save state as parameter values.
+    int flags = 1 | 16;
     intptr_t reserved[2]{};
     int delay{}, quality[2]{};
     float ratio = 1;

@@ -29,7 +29,8 @@ struct Shelf {
     }
 };
 
-// A unit-slope low shelf between each pair of faders. Equal neighbours cancel exactly.
+// Low shelf that changes the level below `frequency` by `db`, with slope S = 1 from the RBJ Audio EQ Cookbook.
+// At 0 dB the output equals the input exactly.
 inline Shelf shelf(double frequency, double db, double rate) {
     const double w = 2 * std::numbers::pi * frequency / rate;
     const double a = std::pow(10., db / 40);
@@ -99,7 +100,8 @@ public:
     void process(const Levels& levels, double rate, float** in, float** out, int frames, bool add) {
         update(levels, rate);
         const auto mode = _mm_getcsr();
-        _mm_setcsr(mode | 0x8040); // Flush denormals only while inside this effect.
+        // Set FTZ and DAZ so denormals count as zero here. The caller's mode is restored before returning.
+        _mm_setcsr(mode | 0x8040);
         alignas(16) __m128d buffer[128];
         for (int pos = 0; pos < frames;) {
             const int count = std::min(128, frames - pos);

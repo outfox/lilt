@@ -91,7 +91,7 @@ void draw(Canvas& c, Levels db, double rate, int hot, int focus) {
         c.line(694, y, 779, y, color);
     }
 
-    // Use the same transfer function as the audio path, before the separate preamp fader.
+    // Plot the response from the same filter coefficients as the audio path, without the preamp.
     PointF plot[204]{};
     double peak = response(curve, rate, 0);
     for (int n = 0; n <= 201; ++n) {
